@@ -66,6 +66,13 @@ uniform float uTime, uEclipse, uHeroDepth, uAspect; uniform sampler2D uNoise; un
 uniform vec4 uLights[4]; uniform vec3 uGlow[4]; uniform vec4 uShock[3]; uniform vec4 uLake;
 vec3 fxLight(vec3 p, vec3 n){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec3 d=uLights[i].xyz-p; float r=length(d)/uLights[i].w; if(r<1.){ float f=1.-r*r; c+=uGlow[i]*f*f*(.35+.65*max(0.,dot(n,d/(r*uLights[i].w+.001)))); } } return c; }
 `
+// Gold has hardly a colour of its own: it is dark where it mirrors the forest and bright where it mirrors sky and fire.
+// Goes into paint() as extra.frag; k: how much of the plain light stays.
+export const GILT = (k = 0.4) => `{ vec3 rv=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix); float sky=smoothstep(.15,.95,rv.y+brush*.35), side=smoothstep(.45,.95,dot(rv,normalize(vec3(.75,.15,.65)))+brush*.2);
+  outgoingLight=outgoingLight*${k}+diffuseColor.rgb*diffuseColor.rgb*(vec3(.95,.85,.75)*sky*sky+vec3(1.5,.8,.35)*side*side); }`
+// three.js lends one shadow material to every body and does not notice when only the side of the skin differs; which shader gets
+// built then hangs on who was drawn before, and a new one may be due in the middle of a fight. Double-sided bodies bring their own.
+export const ownShadow = (mesh) => { mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) }
 export const uniforms = (own = {}) => ({ ...U, ...own })
 
 // Hand-painted finish for standard materials: broken light bands, a cold moon rim, and glow from spells.

@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { TAU, ASSETS, U, COMMON, uniforms, paint, canvasTexture, clamp, rand } from './shared.js'
+import { TAU, ASSETS, U, COMMON, GILT, uniforms, paint, canvasTexture, clamp, rand } from './shared.js'
 import { MOVES } from './combat.js'
+import { loadWyrm } from './wyrm.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 
@@ -76,11 +77,16 @@ const LOOKS = {
     trail: { edge1: [0.06, 0.2], edge2: [0.06, 0.2], edge3: [0.12, 0.44], ray: [0.48, 0.6], pillar: [0.2, 0.4], zero: [1.68, 1.86] },
     cape: { half: 0.19, y: 1.47, z: -0.17, length: 1.2, top: 0.38, flare: 0.5, paint: inkCloak, rough: 0.5 },
   },
+  // No cloth: wings and a tail, which move by themselves.
+  drake: {
+    file: 'drake', weapon: 'goldblade', seams: 2.2, tip: 1.3, inner: 0.35, gilt: true, shade: 0.8, lift: '.05,.03,.02', dark: 0, burn: [1.5, 0.8, 0.18], tint: { all: [1.4, 0.8, 0.2], full: [1.7, 1.25, 0.6] }, ghost: [1.1, 0.55, 0.1],
+    trail: { fang1: [0.05, 0.2], fang2: [0.05, 0.2], fang3: [0.18, 0.5], dive: [0.08, 0.36], volley: [0.06, 0.26] },
+  },
 }
 
 // While a move lasts: when the body is only smoke or light, and when it leaves pictures of itself behind.
 const GONE = { blink: [0.05, 0.13], fade: [0.07, 0.21] }
-const GHOST = { dash: [0, 0.27], blink: [0, 0.08], fade: [0, 0.07], edge1: [0.09, 0.13], edge2: [0.09, 0.13], edge3: [0.14, 0.32] }
+const GHOST = { dash: [0, 0.27], blink: [0, 0.08], fade: [0, 0.07], edge1: [0.09, 0.13], edge2: [0.09, 0.13], edge3: [0.14, 0.32], soar: [0.04, 0.34], dive: [0.04, 0.26], fang3: [0.24, 0.4] }
 const LEGS = /^(hips|thigh|shin|foot|toe)/
 const within = (table, p) => { const w = table[p.move]; return Boolean(w && p.mt > w[0] && p.mt < w[1]) }
 
@@ -228,9 +234,33 @@ function createGhosts(scene, skins, count = 5) {
   }
 }
 
+// ---------- wings and tail: driven by hand, so that every move can carry them ----------
+function createWings(bone, folded) {
+  const shut = {}, open = {}, FINGERS = Object.keys(bone).filter((n) => /^(w\d|f\d)[LR]$/.test(n)), tail = [1, 2, 3, 4, 5].map((i) => bone['tail' + i]), still = tail.map((b) => b.quaternion.clone())
+  for (const t of folded.tracks) if (t.name.endsWith('.quaternion')) shut[t.name.split('.')[0]] = new THREE.Quaternion().fromArray(t.values)
+  for (const n of FINGERS) open[n] = bone[n].quaternion.clone()
+  const q = new THREE.Quaternion(), X = V(1, 0, 0), Z = V(0, 0, 1), bends = tail.map(() => 0)
+  let spread = 0, beat = 0, clock = 0, way = 0, drag = 0
+  return (dt, p) => {
+    clock += dt
+    const t = p.mt, far = p.dead ? 0.2 : { soar: 1, dive: t < 0.26 ? 1 : 0.45, ascend: 1, breath: 0.8, swords: 0.55, volley: 0.4, fang3: t > 0.12 && t < 0.55 ? 0.6 : 0.2, comet: t < 2 ? 0.9 : 0.1 }[p.move] ?? (p.boost > 0 ? 0.4 : p.speed > 0.3 ? 0.14 : 0.05 + 0.04 * Math.sin(clock * 1.7))
+    const up = p.move === 'soar' ? (t < 0.08 ? 0.75 : t < 0.2 ? -0.7 : 0.15) : p.move === 'dive' ? (t < 0.26 ? 0.8 : -0.5) : p.move === 'ascend' ? 0.7 * Math.sin(t * 15) : p.move === 'breath' ? 0.12 * Math.sin(clock * 24) : 0.05 * Math.sin(clock * 1.7)
+    spread += (far - spread) * (1 - Math.exp(-dt * (far > spread ? 20 : 8))); beat += (up - beat) * (1 - Math.exp(-dt * 22))
+    // The arm opens first and the fingers fan out after it.
+    for (const n of FINGERS) { const late = n[0] === 'f' ? 0.12 * Number(n[1]) : 0; bone[n].quaternion.slerpQuaternions(shut[n], open[n], clamp(spread * (1 + late) - late)) }
+    for (const s of ['L', 'R']) bone['w1' + s].quaternion.premultiply(q.setFromAxisAngle(Z, (s === 'L' ? 1 : -1) * beat * (0.35 + 0.65 * spread)))
+    const swing = dt > 0 ? clamp(Math.atan2(Math.sin(p.a - way), Math.cos(p.a - way)) / dt, -14, 14) : 0; way = p.a; drag += (swing - drag) * (1 - Math.exp(-dt * 9))
+    const high = (p.move === 'soar' || p.move === 'dive' ? 0.16 : p.speed > 0.3 ? 0.1 : 0) + 0.02 * Math.sin(clock * 1.3)
+    tail.forEach((b, i) => {
+      const want = clamp(-drag * 0.035, -0.4, 0.4) + (0.07 + 0.02 * i) * Math.sin(clock * (p.speed > 0.3 ? 8 : 1.9) - i * 0.85)
+      bends[i] += (want - bends[i]) * (1 - Math.exp(-dt * (15 - 2 * i))); b.quaternion.copy(still[i]).multiply(q.setFromAxisAngle(Z, bends[i])).multiply(q.setFromAxisAngle(X, high))
+    })
+  }
+}
+
 export async function loadHero(scene, who) {
   const look = LOOKS[who], burn = { value: 0 }, tint = { value: new THREE.Color(...look.burn) }
-  const glow = (part) => { const a = awakened(look, burn, tint, part); return { ...a, key: 'hero' + who + a.key, frag: `outgoingLight+=diffuseColor.rgb*vec3(${look.lift})*(.35+.65*saturate(wn.y*.6+wn.z*.5));` + a.frag } }
+  const glow = (part) => { const a = awakened(look, burn, tint, part); return { ...a, key: 'hero' + who + a.key, frag: `outgoingLight+=diffuseColor.rgb*vec3(${look.lift})*(.35+.65*saturate(wn.y*.6+wn.z*.5));` + (look.gilt ? GILT(0.36) : '') + a.frag } }
   const { scene: rig, animations } = await new GLTFLoader().loadAsync(`${ASSETS}${look.file}.glb`)
   const root = new THREE.Group()
   root.add(rig); scene.add(root)
@@ -239,7 +269,7 @@ export async function loadHero(scene, who) {
   const mats = {}
   for (const s of skins) {
     s.frustumCulled = false; s.castShadow = s.receiveShadow = true
-    const m = mats[s.material.name] = paint(s.material, { rim: 0.75, extra: glow(s.material.name === look.weapon ? 'weapon' : 'body') })
+    const m = mats[s.material.name] = paint(s.material, { rim: look.gilt ? 0.35 : 0.75, extra: glow(s.material.name === look.weapon ? 'weapon' : 'body') })
     if (look.shade && s.material.name !== look.weapon) m.color.setScalar(look.shade) // pale cloth would burn out under the moon
     m.side = THREE.FrontSide
     m.emissiveIntensity = look.seams ?? 2.6
@@ -255,11 +285,13 @@ export async function loadHero(scene, who) {
     return m
   })
   let veil = 0
-  const cape = createCape(bone.chest.matrixWorld, look.cape, awakened(look, burn, tint, 'cape')), ribbon = createRibbon(look.tip, look.inner), ghosts = createGhosts(scene, skins)
-  scene.add(cape.mesh, ribbon.mesh)
+  const wings = bone.w1L ? createWings(bone, animations.find((c) => c.name === 'folded')) : null, wyrm = who === 'drake' ? await loadWyrm(scene) : null
+  const cape = look.cape ? createCape(bone.chest.matrixWorld, look.cape, awakened(look, burn, tint, 'cape')) : null, ribbon = createRibbon(look.tip, look.inner), ghosts = createGhosts(scene, skins)
+  if (cape) scene.add(cape.mesh)
+  scene.add(ribbon.mesh)
   const mixer = new THREE.AnimationMixer(rig), acts = {}
   // Every clip in two halves, arms and legs, so somebody can run one way and strike another.
-  for (const c of animations) acts[c.name] = [false, true].map((legs) => {
+  for (const c of animations) if (c.name !== 'folded') acts[c.name] = [false, true].map((legs) => {
     const a = mixer.clipAction(new THREE.AnimationClip(c.name + (legs ? ' legs' : ''), c.duration, c.tracks.filter((t) => LEGS.test(t.name) === legs)))
     a.play(); a.setEffectiveWeight(0); a.paused = true; if (c.name !== 'idle' && c.name !== 'run') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true }
     return a
@@ -272,7 +304,8 @@ export async function loadHero(scene, who) {
     tip: V(0, 0, 0),
     palm: V(0, 0, 0),
     centre: V(0, 0, 0),
-    show(on) { root.visible = cape.mesh.visible = ribbon.mesh.visible = on; if (!on) ghosts.update(9) },
+    wyrm,
+    show(on) { root.visible = ribbon.mesh.visible = on; if (cape) cape.mesh.visible = on; if (wyrm && !on) wyrm.root.visible = false; if (!on) ghosts.update(9) },
     // cover: 0..1, how much of the scene the spells are hiding
     update(dt, p, cover = 0) {
       veil += (cover - veil) * (1 - Math.exp(-dt * 14))
@@ -284,9 +317,16 @@ export async function loadHero(scene, who) {
       turn += (want - turn) * (1 - Math.exp(-dt * 16))
       root.position.set(p.x, 0, p.z); root.rotation.y = p.a + turn
       // Halfway through a blink there is only mist.
-      root.visible = cape.mesh.visible = !within(GONE, p)
+      root.visible = !within(GONE, p); if (cape) cape.mesh.visible = root.visible
+      // The dragon stands where he stood; whatever is drawn at his sword or his hand is drawn at its mouth or its claw.
+      if (wyrm?.update(dt, p)) {
+        root.visible = false
+        hand.copy(wyrm.chest); dir.copy(wyrm.look); this.tip.copy(wyrm.mouth); this.palm.copy(wyrm.claw); this.centre.copy(wyrm.chest)
+        U.uHero.value.set(p.x, Math.max(0, wyrm.hips.y - 1.9), p.z); ribbon.push(hand, dir, false); ghosts.update(dt)
+        return MOVES[p.move]
+      }
       idle += dt; run += dt * Math.max(0.4, p.speed / 5.9) * back
-      const name = p.dead ? 'fall' : p.move ?? (p.speed > 0.3 ? 'run' : 'idle')
+      const name = p.dead ? 'fall' : p.move && acts[p.move] ? p.move : p.move ? 'idle' : (p.speed > 0.3 ? 'run' : 'idle')
       const swap = name !== current || (p.move && p.mt < dt * 1.5)
       if (swap && name === current && p.move) w[0][name] = Math.min(w[0][name], 0.5)
       current = name
@@ -303,7 +343,7 @@ export async function loadHero(scene, who) {
           else if (k === name) a.time = Math.min(d - 1e-4, k === 'fall' ? p.deadT : p.mt)
         }
       }
-      mixer.update(0)
+      mixer.update(0); wings?.(dt, p)
       if (Math.abs(turn) > 0.01) for (const part of ['spine', 'chest']) {
         bone[part].parent.updateWorldMatrix(true, false)
         bone[part].quaternion.premultiply(twist.setFromAxisAngle(tmp.copy(up).applyQuaternion(bone[part].parent.getWorldQuaternion(twist).invert()), -turn / 2))
@@ -318,7 +358,7 @@ export async function loadHero(scene, who) {
       ball(0, 'chest', 0.25, 0.8, 0, 0.06, 0); ball(1, 'spine', 0.21, 0.8); ball(2, 'hips', 0.23, 0.9)
       ball(3, 'thighL', 0.14, 0.7, 0, 0.22, 0); ball(4, 'thighR', 0.14, 0.7, 0, 0.22, 0); ball(5, 'shinL', 0.12, 0.6, 0, 0.12, 0); ball(6, 'shinR', 0.12, 0.6, 0, 0.12, 0); ball(7, 'neck', 0.13, 1)
       const m = bone.chest.matrixWorld.elements, fl = Math.hypot(m[8], m[10]) || 1, fx = m[8] / fl, fz = m[10] / fl, hp = bone.hips.matrixWorld.elements, nk = bone.neck.matrixWorld.elements
-      cape.step(dt, bone.chest.matrixWorld, balls, { x: -fx, z: -fz }, { fx, fz, x: hp[12], z: hp[14], y0: hp[13], y1: Math.max(nk[13], hp[13] + 0.1), a0: 0, a1: (nk[12] - hp[12]) * fx + (nk[14] - hp[14]) * fz })
+      cape?.step(dt, bone.chest.matrixWorld, balls, { x: -fx, z: -fz }, { fx, fz, x: hp[12], z: hp[14], y0: hp[13], y1: Math.max(nk[13], hp[13] + 0.1), a0: 0, a1: (nk[12] - hp[12]) * fx + (nk[14] - hp[14]) * fz })
       const tr = p.move && look.trail[p.move]
       ribbon.push(hand, dir, Boolean(tr && p.mt > tr[0] && p.mt < tr[1]))
       ribbon.tint.set(...(p.awake > 0 || p.boost > 1 ? look.tint.full : look.tint[p.move] ?? look.tint.all))

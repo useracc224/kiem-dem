@@ -5,9 +5,10 @@ import { TAU, U, rand } from './shared.js'
 import { NET, SHRINE, ARENA, VOID, PAIR, THORNS, RAIN, PILLAR, SHADOW } from './combat.js'
 import { PEARL, ROSE } from './shade.js'
 import { LAPIS, RUBY, VIOLA } from './limit.js'
+import { DRAKE, SUNLIT } from './drake.js'
 
 export const GOLD = [1.3, 0.56, 0.11], ICE = [0.42, 0.56, 1.1], RED = [1.25, 0.05, 0.08], EMBER = [1.45, 0.4, 0.07], CRIMSON = [1.15, 0.13, 0.1], MOONLIT = [0.35, 0.7, 1.4]
-export const AURA = { knight: EMBER, mage: MOONLIT, shade: PEARL }
+export const AURA = { knight: EMBER, mage: MOONLIT, shade: PEARL, drake: SUNLIT }
 const BRONZE = [1.35, 0.85, 0.32], CLAY = [0.62, 0.32, 0.1], FLAME = [1.15, 0.24, 0.035], INK = [0.03, 0.008, 0.014], WHITE = [1.5, 1.45, 1.35]
 export const polar = (x, z, r, a) => [x + Math.sin(a) * r, z + Math.cos(a) * r]
 // Light adds up: many blows in one frame would turn the screen white and hide what they did. Later ones get less.
@@ -17,12 +18,12 @@ export function nth(name) { const t = U.uTime.value, c = tally[name] ??= { t, n:
 export const rubble = (fx, x, z, n, speed, size, color = [0.42, 0.26, 0.2]) => { for (let i = 0; i < n; i++) { const a = rand(TAU), s = speed * rand(1, 0.35); fx.sprite('shard', x, 0.4, z, rand(0.32, 0.09) * size, rand(1, 0.5), color, { vel: [Math.sin(a) * s, rand(10, 3), Math.cos(a) * s] }) } }
 export const dust = (fx, x, z, n, speed, color = [0.16, 0.11, 0.1]) => { for (let i = 0; i < n; i++) { const a = rand(TAU), s = speed * rand(1, 0.4); fx.sprite('smoke', x + Math.sin(a), 0.5, z + Math.cos(a), rand(1.8, 0.9), rand(1.5, 0.8), color, { vel: [Math.sin(a) * s, rand(1.6, 0.3), Math.cos(a) * s], grow: 1.2 }) } }
 // Sparks that rise from the ground and gather on somebody.
-const gather = (fx, x, z, n, reach, color, late = 1) => { for (let i = 0; i < n; i++) { const a = rand(TAU), r = rand(reach, 1); fx.spark(x + Math.sin(a) * r, 0.1, z + Math.cos(a) * r, -Math.sin(a) * r * 0.9, rand(5, 1.5), -Math.cos(a) * r * 0.9, rand(1.5, 0.6), color, -1.5, rand(late)) } }
+export const gather = (fx, x, z, n, reach, color, late = 1) => { for (let i = 0; i < n; i++) { const a = rand(TAU), r = rand(reach, 1); fx.spark(x + Math.sin(a) * r, 0.1, z + Math.cos(a) * r, -Math.sin(a) * r * 0.9, rand(5, 1.5), -Math.cos(a) * r * 0.9, rand(1.5, 0.6), color, -1.5, rand(late)) } }
 // One thin straight stroke between two places. The camera never turns, so its slant on the picture is known.
 const TILT = Math.sin(0.87)
 function slit(fx, x0, z0, x1, z1, y, life, color, more) { const dx = x1 - x0, dy = (z0 - z1) * TILT; fx.sprite('cut', (x0 + x1) / 2, y, (z0 + z1) / 2, Math.hypot(dx, dy) * 0.56, life, color, { rot: Math.atan2(dy, dx), ...more }) }
 // A four-pointed star: the edge catching the light.
-const star = (fx, x, y, z, size, color, life = 0.2, delay = 0) => { fx.sprite('cut', x, y, z, size, life, color, { rot: 0.12, delay }); fx.sprite('cut', x, y, z, size * 0.55, life, color, { rot: 1.69, delay }) }
+export const star = (fx, x, y, z, size, color, life = 0.2, delay = 0) => { fx.sprite('cut', x, y, z, size, life, color, { rot: 0.12, delay }); fx.sprite('cut', x, y, z, size * 0.55, life, color, { rot: 1.69, delay }) }
 
 // ---------- as a move begins ----------
 const DARK = [0.012, 0.016, 0.02]
@@ -116,7 +117,7 @@ export const LAND = {
 }
 // ---------- what follows from them ----------
 export const AFTER = {
-  glint(fx, e, { p, tip }) { const big = ['world', 'flare', 'inferno', 'purple'].includes(e.name); star(fx, tip.x, tip.y, tip.z, big ? 2.6 : 1.5, { knight: [1.5, 1.2, 0.95], mage: [1.1, 1.3, 1.5], shade: [0.7, 1.5, 1.35] }[p.who], big ? 0.26 : 0.18) },
+  glint(fx, e, { p, tip }) { const big = ['world', 'flare', 'inferno', 'purple', 'comet'].includes(e.name); star(fx, tip.x, tip.y, tip.z, big ? 2.6 : 1.5, { knight: [1.5, 1.2, 0.95], mage: [1.1, 1.3, 1.5], shade: [0.7, 1.5, 1.35], drake: [1.7, 1.3, 0.6] }[p.who], big ? 0.26 : 0.18) },
   // One cut. The line hangs in the air for a blink; the ground keeps it longer.
   slice(fx, e, { p }) {
     const n = nth(e.source), shred = e.source === 'shred', w = shred ? 0.1 : 0.15 + 0.05 * p.flow, y = rand(1.5, 0.8), tilt = rand(0.7, -0.7)
@@ -183,7 +184,7 @@ export const AFTER = {
     if (e.who === 'knight') { fx.burstSparks(e.x, 0.5, e.z, 160, 18, RED, { up: 0.5, life: 1.1 }); fx.light(1, e.x, 2, e.z, 18, [2.6, 0.16, 0.12], 1.1); fx.shock(e.x, e.z, 2.1); view.shake(0.9); view.punch(0.9); return }
     // The void and the night speak for themselves.
   },
-  asleep(fx, e, { p }) { if (['world', 'purple', 'zero'].includes(p.move)) return; fx.sprite('ring', p.x, 0.07, p.z, 4, 0.7, AURA[e.who]); fx.burstSparks(p.x, 1.2, p.z, 60, 5, AURA[e.who], { up: 1.2, life: 1.2, gravity: -1 }); for (let i = 0; i < 5; i++) fx.sprite('smoke', p.x + rand(0.6, -0.6), rand(1.8, 0.6), p.z + rand(0.6, -0.6), 1, 1, [0.05, 0.04, 0.05], { grow: 1, vel: [0, 1.5, 0] }) },
+  asleep(fx, e, { p }) { if (['world', 'purple', 'zero', 'comet'].includes(p.move)) return; fx.sprite('ring', p.x, 0.07, p.z, 4, 0.7, AURA[e.who]); fx.burstSparks(p.x, 1.2, p.z, 60, 5, AURA[e.who], { up: 1.2, life: 1.2, gravity: -1 }); for (let i = 0; i < 5; i++) fx.sprite('smoke', p.x + rand(0.6, -0.6), rand(1.8, 0.6), p.z + rand(0.6, -0.6), 1, 1, [0.05, 0.04, 0.05], { grow: 1, vel: [0, 1.5, 0] }) },
   // The blow stops in the air, a hand's breadth from her.
   ward(fx, e, { p, view }) { fx.limit.ward(e.a, e.broken); const [x, z] = polar(p.x, p.z, 0.9, e.a); fx.burstSparks(x, 1.2, z, e.broken ? 60 : 12, e.broken ? 10 : 5, [0.6, 0.9, 1.6], { up: 0.5, life: 0.5, gravity: 3 }); if (e.broken) { fx.sprite('ring', p.x, 0.08, p.z, 3.4, 0.5, [0.6, 0.85, 1.5]); view.shake(0.4) } },
   ripe(fx, e) { fx.sprite('ring', e.x, 0.09, e.z, 3.2, 0.35, [0.5, 0.9, 1.6]); star(fx, e.x, 1.3, e.z, 2.2, [0.6, 1, 1.6], 0.2) },
@@ -230,6 +231,8 @@ export const AFTER = {
 }
 
 // ---------- while a move lasts, and while a fighter is awake ----------
+// The dragon-man's are written down with the things he leaves in the air.
+Object.assign(BEGIN, DRAKE.begin); Object.assign(LAND, DRAKE.land); Object.assign(AFTER, DRAKE.after)
 export function during(fx, g, dt, hero) {
   const p = g.player, often = (k) => Math.random() < dt * k, tip = hero.tip
   // Flames run up the drawn blade; then the fire is on its way and drags a burning tail.
@@ -249,7 +252,7 @@ export function during(fx, g, dt, hero) {
   }
   // Before the end nothing is heard, and the sword hangs over a point of light.
   if (p.move === 'zero' && p.hit === 0 && often(22)) fx.sprite('glow', p.x, 0.4 + 1.2 * Math.min(1, p.mt), p.z + 0.3, 0.6 + p.mt, 0.16, PEARL)
-  if (!(p.awake > 0) || p.who === 'mage') return
+  if (!(p.awake > 0) || p.who === 'mage' || p.who === 'drake') return
   const c = p.who === 'knight' ? RED : PEARL
   for (let i = Math.floor(dt * 46 + Math.random()); i > 0; i--) { const a = rand(TAU), r = rand(0.7, 0.25); fx.spark(p.x + Math.sin(a) * r, rand(2, 0.1), p.z + Math.cos(a) * r, rand(0.7, -0.7), rand(3.2, 1), rand(0.7, -0.7), 0.8, i % 4 ? c : WHITE, -1.4) }
   if (p.who === 'knight') { if (often(9)) fx.sprite('flame', p.x + rand(0.7, -0.7), 0, p.z + rand(0.7, -0.7) - 0.2, rand(1.5, 0.8), 0.55, [1.35, 0.1, 0.05]); if (often(6)) fx.sprite('smoke', p.x, 0.4, p.z, 0.9, 0.9, INK, { grow: 0.9, vel: [rand(1, -1), 1.4, rand(1, -1)] }) }

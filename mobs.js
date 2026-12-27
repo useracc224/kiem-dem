@@ -113,6 +113,8 @@ export async function loadMobs(scene) {
       let b = 0
       for (const k of kinds) herds[k].n = 0
       for (const m of g.mobs) {
+        // Altars and doors are drawn by props.js; here they only get their bar.
+        if (m.prop) { if (m.kind !== 'jar' && m.state === 'stand') { const h = m.hp / m.max, l = Math.max(h, (lagging.get(m) ?? 1) - dt * 0.8); lagging.set(m, l); iBar.setXYZW(b, m.x, m.tall + 0.9, m.z, 2.4); iHp.setXY(b, h, l); b++ } continue }
         const H = herds[m.kind], C = H.clips, { iPos, iAnim, iFx, iMore } = H, n = H.n
         if (n >= H.size || m.gone) continue
         let c = C.run, k = 0, y = m.y, cut = 0, lx = 0, lz = 0, gone = 0, charge = 0, swell = 1, yaw = m.a, px = m.x, pz = m.z

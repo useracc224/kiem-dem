@@ -190,7 +190,7 @@ export function createLimit(scene) {
       if (!V && !g.red && !g.ruby && p.who === 'mage' && p.move !== 'purple') U.uGlow.value[2].multiplyScalar(Math.exp(-dt * 7))
       track.update(dt, V)
       // The space round her shows only while somebody is trying to cross it.
-      const near = p.who === 'mage' && p.power > 0 && !p.dead && !Z && g.mobs.some((m) => m.state !== 'die' && m.state !== 'rise' && Math.hypot(m.x - p.x, m.z - p.z) < LIMIT.reach + 0.5)
+      const near = p.who === 'mage' && p.power > 0 && !p.dead && !Z && g.mobs.some((m) => !m.prop && m.state !== 'die' && m.state !== 'rise' && Math.hypot(m.x - p.x, m.z - p.z) < LIMIT.reach + 0.5)
       fold += ((near ? 1 : 0) - fold) * (1 - Math.exp(-dt * 5)); if (fold > 0.02) ground.put(2, p.x, p.z, LIMIT.reach, fold * (0.45 + 0.55 * p.power / 100))
       if (ward) { ward.t += dt; const u = ward.t / ward.life; if (u >= 1) ward = null; else ball.put(3, p.x, 1.1, p.z, ward.size, 1 - u, 0, ward.a) }
       ball.done(); ground.done()

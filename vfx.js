@@ -7,7 +7,9 @@ import { createShade, PEARL, ROSE } from './shade.js'
 import { createShrine } from './shrine.js'
 import { createSummons } from './summons.js'
 import { createLimit, LAPIS, RUBY, VIOLA } from './limit.js'
+import { createProps, HAPPEN } from './props.js'
 import { BEGIN, LAND, AFTER, during, nth, polar, rubble, dust, AURA, GOLD, ICE, RED as BLOOD, EMBER, CRIMSON, MOONLIT } from './arts.js'
+import { createDrake, SUNLIT } from './drake.js'
 
 // Colours are premultiplied: alpha 0 adds light, alpha 1 covers like paint.
 const PAINTED = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }
@@ -136,7 +138,7 @@ const arcShader = () => new THREE.ShaderMaterial({
       float n=texture2D(uNoise,vec2(v.x*.55+seed-t*.12,v.y*.42+seed)).g, m=texture2D(uNoise,vec2(v.x*1.7+seed,v.y*.9)).r;
       float wear=smoothstep(.18,1.,t)*1.05+lag*.12*t; float body=smoothstep(wear-.03,wear+.09,n*.72+m*.2+.16*v.y); float rag=smoothstep(0.,.16,v.y-(m-.35)*.34)*smoothstep(1.,.965,v.y+(n-.5)*.05);
       rag*=smoothstep(-.02,.1,v.y-.97*pow(1.-smoothstep(0.,.34,lag),1.6)*(1.-smoothstep(.25,.6,t))); float a=body*rag*smoothstep(0.,.05,v.x); float core=smoothstep(.42,.92,v.y+(n-.5)*.5)*(1.-smoothstep(.1,.75,t)); float ink=smoothstep(.34,.12,v.y+(m-.5)*.3);
-      float brush=step(10.,seed); vec3 c=mix(col*.9,vec3(1.35,1.38,1.5),core*(1.-brush)); c=mix(c,vec3(.015,.008,.045),ink*.75*(1.-brush)); if(brush>.5){ float lip=smoothstep(.8,.93,v.y+(n-.5)*.12), hair=smoothstep(.66,.8,n)*smoothstep(.25,.6,v.y); c=mix(vec3(.008,.011,.015),col,lip*.95+hair*.3*(1.-lip))+vec3(.5,.55,.55)*smoothstep(.95,.985,v.y+(n-.5)*.05)*(1.-t); } float tip=exp(-lag*22.)*(1.-smoothstep(.2,.34,t)); c+=col*tip*1.2; float al=a*mix(.95,.5,t)*smoothstep(-.05,.62,v.y+(n-.5)*.35); if(al<.004) discard; gl_FragColor=vec4(c*al,al*mix(.8,.96,brush)); }`,
+      float brush=step(10.,seed); float gilt=step(col.b*2.,col.g); core*=mix(1.,smoothstep(.55,1.,v.y),gilt); vec3 c=mix(col*mix(.9,.35+.35*smoothstep(.3,.9,v.y),gilt),mix(vec3(1.35,1.38,1.5),vec3(1.7,1.15,.45),gilt),core*(1.-brush)*mix(1.,.55,gilt)); c=mix(c,vec3(.015,.008,.045),ink*.75*(1.-brush)); if(brush>.5){ float lip=smoothstep(.8,.93,v.y+(n-.5)*.12), hair=smoothstep(.66,.8,n)*smoothstep(.25,.6,v.y); c=mix(vec3(.008,.011,.015),col,lip*.95+hair*.3*(1.-lip))+vec3(.5,.55,.55)*smoothstep(.95,.985,v.y+(n-.5)*.05)*(1.-t); } float tip=exp(-lag*22.)*(1.-smoothstep(.2,.34,t)); c+=col*tip*1.2; float al=a*mix(.95,.5,t)*smoothstep(-.05,.62,v.y+(n-.5)*.35); if(al<.004) discard; gl_FragColor=vec4(c*al,al*mix(.8,.96,brush)); }`,
 })
 
 // ---------- damage numbers ----------
@@ -184,11 +186,11 @@ export function createVfx(scene) {
 
   const lights = Array.from({ length: 4 }, () => ({ t: 9, life: 1, power: 0 }))
   let shock = 0
-  const magic = createMagic(scene), { bolt } = createBolts(scene), shade = createShade(scene), shrine = createShrine(scene), summons = createSummons(scene), limit = createLimit(scene)
+  const magic = createMagic(scene), { bolt } = createBolts(scene), shade = createShade(scene), shrine = createShrine(scene), summons = createSummons(scene), limit = createLimit(scene), props = createProps(scene), drake = createDrake(scene)
   const fx = {
-    magic, bolt, shade, shrine, summons, limit,
+    magic, bolt, shade, shrine, summons, limit, props, drake,
     // A new round starts on clean ground.
-    clear() { for (const q of [sprites, decals, sparks, arcs, nums]) q.clear(); shade.clear(); shrine.clear(); summons.clear(); limit.clear() },
+    clear() { for (const q of [sprites, decals, sparks, arcs, nums]) q.clear(); shade.clear(); shrine.clear(); summons.clear(); limit.clear(); drake.clear() },
     // A light somebody keeps burning: they call this every frame.
     hold(i, x, y, z, radius, color) { U.uLights.value[i].set(x, y, z, radius); U.uGlow.value[i].setRGB(...color); lights[i].color = null },
     sprite(kind, x, y, z, size, life, color, { rot = Math.random() * TAU, vel = [0, 0, 0], grow = 0, delay = 0 } = {}) {
@@ -211,7 +213,7 @@ export function createVfx(scene) {
       lights.forEach((l, i) => { l.t += dt; const k = clamp(1 - l.t / l.life); if (l.color) U.uGlow.value[i].setRGB(l.color[0] * k * k, l.color[1] * k * k, l.color[2] * k * k) })
       for (const d of domes) { d.t += dt; const k = clamp(d.t / d.life); d.m.visible = k < 1; d.m.scale.setScalar(d.size * (0.15 + 0.85 * (1 - (1 - k) ** 4))); d.m.material.uniforms.uAge.value = k }
       if (!lights[0].color) U.uGlow.value[0].setRGB(0, 0, 0)
-      magic.update(dt, g, fx); shade.update(dt, g, fx); shrine.update(dt, g, fx); summons.update(dt, g, fx, head); limit.update(dt, g, fx, hero)
+      magic.update(dt, g, fx); shade.update(dt, g, fx); shrine.update(dt, g, fx); summons.update(dt, g, fx, head); limit.update(dt, g, fx, hero); props.update(dt, g, fx); drake.update(dt, g, fx, hero)
       const boss = g.mobs.find((m) => m.boss && alive(m)), w = boss && omen(boss)
       doom.visible = Boolean(w)
       if (w) {
@@ -226,15 +228,16 @@ export function createVfx(scene) {
 }
 
 // ---------- what each event looks like ----------
-const COLOUR = { blue: LAPIS, burst: LAPIS, red: RUBY, purple: VIOLA }
+const COLOUR = { blue: LAPIS, burst: LAPIS, red: RUBY, purple: VIOLA, moon: LAPIS, ...Object.fromEntries(['fang1', 'fang2', 'fang3', 'fang', 'soar', 'dive', 'orbit', 'swords', 'maw1', 'maw2', 'maw3', 'swoop', 'gale', 'roar', 'ascend'].map((n) => [n, SUNLIT])) }
 const DARK = new Set(['edge1', 'edge2', 'edge3', 'echo', 'late', 'thorns', 'ray', 'rain', 'pillar', 'zero'])
-const BLOW = { knight: 'blaze', mage: 'ring', shade: 'ring' }
+const BLOW = { knight: 'blaze', mage: 'ring', shade: 'ring', drake: 'blaze' }
 const ACID = [0.5, 1.2, 0.12], VIOLET = [0.38, 0.1, 0.8]
 let warned = []
 export function play(fx, e, g, hero, view) {
   const p = g.player, f = [Math.sin(e.a ?? 0), Math.cos(e.a ?? 0)]
   fx.at = hero.tip
-  if (AFTER[e.type]) return AFTER[e.type](fx, e, { p, tip: hero.tip, palm: hero.palm, view })
+  const how = AFTER[e.type] ?? HAPPEN[e.type]
+  if (how) return how(fx, e, { p, tip: hero.tip, palm: hero.palm, view })
   switch (e.type) {
     case 'rise': {
       const { m } = e
@@ -310,7 +313,7 @@ export function play(fx, e, g, hero, view) {
       break
     }
     case 'perfect': {
-      const c = { mage: MOONLIT, shade: PEARL }[e.who] ?? GOLD
+      const c = { mage: MOONLIT, shade: PEARL, drake: SUNLIT }[e.who] ?? GOLD
       fx.sprite(BLOW[e.who], e.x, 0.07, e.z, 5, 0.75, c); fx.sprite('cut', e.x, 1.2, e.z, 3.4, 0.35, c); fx.shock(e.x, e.z, 1.1); fx.burstSparks(e.x, 1, e.z, 50, 9, c, { up: 0.5, gravity: 1 }); view.punch(0.6)
       if (e.who === 'mage') { fx.dome(e.x, e.z, 6.5, 0.5, [0.1, 0.3, 0.9]); fx.limit.ward(p.a, true) }
       break
@@ -337,14 +340,14 @@ export function play(fx, e, g, hero, view) {
       const { m } = e, a = Math.atan2(m.kx || m.x - p.x, m.kz || m.z - p.z), y = 1.05 * m.scale + m.y, soft = SOFT.has(e.source)
       const order = nth('hit'), dim = order < 3 ? 1 : order < 8 ? 0.6 : 0.35
       if (e.crit || soft || order < 7) fx.number(m, e.n, e.crit, soft, false)
-      const c = DARK.has(e.source) ? PEARL : COLOUR[e.source] ?? (['fire', 'flare', 'blast', 'ash'].includes(e.source) ? GOLD : BLOOD)
+      const c = DARK.has(e.source) ? PEARL : COLOUR[e.source] ?? (['fire', 'flare', 'blast', 'ash', 'breath', 'blaze', 'comet'].includes(e.source) ? GOLD : BLOOD)
       if (e.source === 'blue') { if (order < 3) fx.burstSparks(m.x, y, m.z, 3, 4, LAPIS, { up: 0.7, gravity: 0, life: 0.35 }); break }
-      if (e.source === 'fire') { fx.burstSparks(m.x, y, m.z, 3, 3, EMBER, { up: 1 }); break }
+      if (e.source === 'fire' || e.source === 'breath' || e.source === 'blaze') { fx.burstSparks(m.x, y, m.z, 3, 3, EMBER, { up: 1 }); break }
       // Each fighter's blow opens in its own shape: a burning gash, a snowflake, a jumping spark.
       const mark = c === GOLD ? 'rend' : 'cut'
       // The knight's cuts are drawn by themselves, where they fell.
       if (e.source !== 'cut' && e.source !== 'shred' && (order < 9 || e.crit)) fx.sprite(mark, m.x, y, m.z, (soft ? 0.95 : 1.6) * (e.crit ? 1.4 : 1) * (0.55 + 0.45 * dim) * (mark === 'cut' ? 1 : 0.8), mark === 'cut' ? 0.16 : 0.24, c.map((v) => v * dim))
-      if (!soft) { if (!['cut', 'ash', 'blast'].includes(e.source) && (order < 4 || (e.crit && order < 9))) fx.sprite('splash', m.x, y, m.z, (e.crit ? 1.05 : 0.65) * (0.5 + 0.5 * dim), 0.17, (e.crit ? GOLD : c).map((v) => v * 0.8 * dim)); fx.burstSparks(m.x, y, m.z, Math.ceil((e.crit ? 18 : 9) * dim), 9, e.crit ? GOLD : [1.3, 0.9, 0.7], { dir: a, cone: 0.8, up: 0.5, life: 0.5 }) }
+      if (!soft) { if (!['cut', 'ash', 'blast', 'orbit', 'comet'].includes(e.source) && (order < 4 || (e.crit && order < 9))) fx.sprite('splash', m.x, y, m.z, (e.crit ? 1.05 : 0.65) * (0.5 + 0.5 * dim), 0.17, (e.crit ? GOLD : c).map((v) => v * 0.8 * dim)); fx.burstSparks(m.x, y, m.z, Math.ceil((e.crit ? 18 : 9) * dim), 9, e.crit ? GOLD : [1.3, 0.9, 0.7], { dir: a, cone: 0.8, up: 0.5, life: 0.5 }) }
       fx.burstSparks(m.x, y, m.z, soft ? 2 : 6, 5, [0.5, 0.02, 0.05], { dir: a, cone: 1, up: 0.8, life: 0.7, gravity: 9 })
       if (e.dead && m.how !== 'sunk' && m.how !== 'ash') { fx.sprite('smoke', m.x, y * 0.8, m.z, 1.1 * m.scale, 0.9, [0.1, 0.05, 0.15], { grow: 0.8, vel: [Math.sin(a) * 2, 0.8, Math.cos(a) * 2] }); for (let i = 0; i < 7; i++) fx.spark(m.x + rand(0.4, -0.4), rand(1.2, 0.2), m.z + rand(0.4, -0.4), rand(1, -1), rand(2.5, 0.8), rand(1, -1), 1.3, [1.8, 0.55, 0.15], -1.2, rand(0.6, 0.3)) }
       break

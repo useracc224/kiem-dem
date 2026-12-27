@@ -1,4 +1,5 @@
 // Fight rules only: no three.js here, so check.mjs can run them in Node.
+import { setGoal, stepGoals, batter } from './goals.js'
 export const ARENA = 23
 export const MAX_MOBS = 160
 const TAU = Math.PI * 2
@@ -44,6 +45,26 @@ export const MOVES = {
   nightfall: { t: 1.6, next: 1.35, hits: [[0.92, 7, Math.PI, 70, 11]], safe: [0, 1.6], lock: true },
   rain: { t: 0.84, next: 0.46, hits: [[0.3, 0]], safe: [0.02, 0.5], cd: 2.8 },
   pillar: { t: 0.95, next: 0.6, hits: [[0.34, 0]], safe: [0.05, 0.6], cd: 3.4, glint: 0.2 },
+  // The dragon-man: a wide cut, the same way back, then off the ground and down, and the qi of the blow runs on ahead.
+  fang1: { t: 0.46, next: 0.26, hits: [[0.13, 4.3, 1.5, 50, 6]], go: [0.04, 0.16, 1.1], then: 'fang2' },
+  fang2: { t: 0.46, next: 0.26, hits: [[0.13, 4.5, 1.5, 56, 6]], go: [0.04, 0.16, 1.1], then: 'fang3' },
+  fang3: { t: 0.9, next: 0.6, hits: [[0.4, 4, Math.PI, 95, 11]], go: [0.1, 0.4, 2.6], glint: 0.2, safe: [0.14, 0.4], then: 'fang1' },
+  // One beat of the wings carries him over their heads; struck once more up there, he comes down point first.
+  soar: { t: 0.48, next: 0.37, hits: [[0.36, 3.4, Math.PI, 45, 10]], go: [0.05, 0.36, 6.5], safe: [0, 0.42], cd: 0.95, lock: true },
+  dive: { t: 0.78, next: 0.5, hits: [[0.26, 4.8, Math.PI, 135, 13]], go: [0.04, 0.26, 3.4], safe: [0, 0.36], lock: true, then: 'fang1' },
+  // The sword becomes eight that circle him; asked again, they all leave at once.
+  swords: { t: 0.72, next: 0.42, hits: [[0.3, 0]], walk: 0.6, safe: [0.05, 0.4], cd: 0.5 },
+  volley: { t: 0.6, next: 0.36, hits: [[0.17, 0]], walk: 0.4, cd: 7 },
+  breath: { t: 1.1, next: 0.72, hits: [[0.44, 0]], walk: 0.4, keep: 0.5, cd: 6 },
+  ascend: { t: 1.9, next: 1.6, hits: [[1.14, 8.5, Math.PI, 95, 14]], safe: [0, 1.9], lock: true },
+  // What the golden dragon does. The times must match the clips in blender/wyrm.py.
+  maw1: { t: 0.52, next: 0.34, hits: [[0.17, 5.6, 1.35, 135, 10]], go: [0.06, 0.2, 1.4], then: 'maw2' },
+  maw2: { t: 0.52, next: 0.34, hits: [[0.17, 5.6, 1.35, 135, 10]], go: [0.06, 0.2, 1.4], then: 'maw3' },
+  maw3: { t: 0.9, next: 0.62, hits: [[0.36, 6.8, Math.PI, 200, 13]], then: 'maw1' },
+  swoop: { t: 0.7, next: 0.56, hits: [[0.5, 0]], go: [0.1, 0.5, 11], safe: [0, 0.6], cd: 1.1, lock: true },
+  gale: { t: 1.05, next: 0.68, hits: [[0.4, 0]], safe: [0, 0.6], cd: 3 },
+  blaze: { t: 1.75, next: 1.5, hits: [[0.36, 0]], go: [0.3, 1.3, 13], safe: [0, 1.6], cd: 4, lock: true },
+  comet: { t: 2.7, next: 2.3, hits: [[1.7, 0]], go: [0.9, 1.6, 0], safe: [0, 2.7], glint: 1.2, lock: true },
   zero: { t: 2.8, next: 2.4, hits: [[1.8, 0]], safe: [0, 2.8], lock: true },
 }
 // Which move each button starts, one job per button. awake: what the great button does first; ult: what it does once more
@@ -52,6 +73,7 @@ export const KITS = {
   knight: { attack: 'cut1', dash: 'dash', ring: 'summon', slam: 'flare', awake: 'shrine', ult: 'world', inside: { ring: 'net', slam: 'inferno' } },
   mage: { attack: 'blue', dash: 'blink', ring: 'sweep', slam: 'red', awake: 'void', ult: 'purple', inside: { ring: 'lapis', slam: 'ruby' } },
   shade: { attack: 'edge1', dash: 'fade', ring: 'thorns', slam: 'ray', awake: 'nightfall', ult: 'zero', inside: { ring: 'rain', slam: 'pillar' } },
+  drake: { attack: 'fang1', dash: 'soar', ring: 'swords', slam: 'breath', awake: 'ascend', ult: 'comet', inside: { attack: 'maw1', dash: 'swoop', ring: 'gale', slam: 'blaze' } },
 }
 export const AWAKE = 9 // seconds the awakened state lasts
 // Cuts out of nowhere. half: half the length of one; near: how far from the pointer a body still counts as pointed at;
@@ -100,10 +122,21 @@ export const PILLAR = { range: 11, pull: 7, wait: 0.5, radius: 3.8, damage: 430,
 // Nothing at all for a while, and then the sphere, which stops only behind the last tree.
 export const ZERO = { still: 2, speed: 46, damage: 2200 }
 export const DECOY = { wait: 0.45, reach: 5, damage: 120 }
+// The qi of the third stroke: how far it runs, how fast, how wide it has grown by the end.
+export const FANG = { range: 12, speed: 24, width: [0.9, 2], damage: 80 }
+// Eight swords round him: every: seconds between two cuts on the same body; volley: what each does once it is let go.
+export const SWORDS = { count: 8, life: 8, radius: 3.1, turn: 4.6, width: 0.75, damage: 24, every: 0.24, rest: 5, volley: { range: 17, half: 1.15, speed: 32, damage: 115, wide: 0.7, gap: 0.045 } }
+// Fire from the throat for as long as the button stays down. With the blood full a roar comes first, and all of it is wider.
+export const BREATH = { hold: 1.7, least: 0.42, reach: 8.6, half: 0.4, every: 0.1, damage: 23, great: { hold: 2.7, reach: 12, half: 0.58, damage: 34 }, roar: [7.5, 60, 1.3] }
+export const GALE = { radius: 9.5, damage: 125, push: 21 }
+export const SWOOP = { width: 2.5, damage: 150 }
+export const BLAZE = { ahead: 3.2, radius: 2.9, every: 0.08, damage: 60, from: 0.36, till: 1.28 }
+export const COMET = { range: 12, core: [8, 700], speed: 42, damage: 2200 }
+export const DRAGON = { body: 1.25, hide: 0.3, speed: 1.3 } // room its body takes, share of a blow that gets through, pace
 const VANISH = new Set(['ray', 'pillar', 'zero']) // light that leaves nothing but ash
 // Ticking damage: small numbers, no critical hits.
-export const SOFT = new Set(['fire', 'body', 'shred', 'blue'])
-const FINAL = new Set(['world', 'purple', 'zero'])
+export const SOFT = new Set(['fire', 'body', 'shred', 'blue', 'orbit', 'breath', 'blaze'])
+const FINAL = new Set(['world', 'purple', 'zero', 'comet'])
 export const FIRE = { life: 3.2, radius: 1.15, every: 0.35, damage: 11 }
 const MOB = { rise: 0.8, die: 1.35 }
 // What comes out of the gate. windup: when the blow lands; attack: whole swing; hold: how far away it waits for its turn;
@@ -127,7 +160,7 @@ export const FOES = {
 export const BOSS = {
   rise: 2.4, die: 4.4, half: 0.62, guards: 4,
   // Against one big body the fighters differ far more than against a crowd; this evens the duel out.
-  tough: { knight: 1.35, mage: 0.9, shade: 1.38 },
+  tough: { knight: 1.35, mage: 0.9, shade: 1.38, drake: 1 },
   sweep: { t: 1.9, lock: 0.8, open: [1, 1.9], hits: [[1, 'arc', 5.2, 1.7, 16]] },
   charge: { t: 1.9, lock: 0.42, open: [1.4, 1.9], go: [0.75, 1.3, 9.5], hits: [[0.75, 'lane', 11, 1.7, 19]] },
   call: { t: 2.1, lock: 0.7, open: [0.3, 1.6], hits: [[1, 'ring', 4.4, 0, 12]] },
@@ -158,20 +191,20 @@ export const SOULS = 60 // souls that fill the eclipse
 // the swordsman's strokes fill his, which his next ray spends.
 // Kills in a row without being hit; each mark heals a little.
 export const STREAKS = [10, 25, 50, 100]
-const CUTS = new Set(['cut', 'shred', 'net', 'giant', 'world', 'edge1', 'edge2', 'edge3', 'echo', 'late', 'rain']) // cuts that go right through
-const BURNT = new Set(['flare', 'blast', 'ash', 'fire'])
+const CUTS = new Set(['cut', 'shred', 'net', 'giant', 'world', 'edge1', 'edge2', 'edge3', 'echo', 'late', 'rain', 'fang1', 'fang2', 'fang3', 'orbit', 'swords', 'maw1', 'maw2']) // cuts that go right through
+const BURNT = new Set(['flare', 'blast', 'ash', 'fire', 'breath', 'blaze', 'comet'])
 const BREAK = 0.55 // share of a big one's health, dealt in one go, that breaks its stance
 
 const wrap = (a) => a - TAU * Math.round(a / TAU)
 
 // What the fighters leave standing on the field: orbs, heaps of ash, cuts still to open and so on.
-const CLEAR = () => ({ blue: null, red: null, sweep: null, void: null, lapis: null, ruby: null, purple: null, thorns: null, ray: null, rain: null, pillar: null, zero: null, decoy: null, blades: [], echoes: [], shrine: null, flare: null, beast: null, ash: [], marks: [] })
+const CLEAR = () => ({ blue: null, red: null, sweep: null, void: null, lapis: null, ruby: null, purple: null, thorns: null, ray: null, rain: null, pillar: null, zero: null, decoy: null, blades: [], echoes: [], shrine: null, flare: null, beast: null, ash: [], marks: [], swords: null, breath: null, comet: null, fangs: [], flights: [] })
 
 // Without a night the arena is endless and every kind joins at its own second.
 export function createGame(random = Math.random, blocks = [], who = 'knight', night = null) {
   const g = {
-    random, blocks, t: 0, mobs: [], fires: [], orbs: [], met: new Set(), ...CLEAR(), events: [], kills: 0, streak: 0, streakT: 0, best: 0, nextId: 1, spawnIn: 0.5, night: null, phase: 'fight', clock: 0, due: [], hush: 0,
-    player: { who, aimX: 0, aimZ: 3, x: 0, z: 0, a: 0, speed: 0, hp: 100, maxHp: 100, souls: SOULS, move: null, mt: 0, hit: 0, want: null, wantT: 0, cd: { dash: 0, slam: 0, ring: 0 }, most: { dash: 1, slam: 1, ring: 1 }, awake: 0, power: who === 'mage' ? 100 : 0, calmT: 0, counter: 0, boost: 1, lunge: null, flow: 0, slant: 0, way: 0, hurtT: 9, dead: false, deadT: 0 },
+    random, blocks, t: 0, mobs: [], fires: [], orbs: [], met: new Set(), ...CLEAR(), events: [], kills: 0, streak: 0, streakT: 0, best: 0, nextId: 1, spawnIn: 0.5, night: null, phase: 'fight', clock: 0, due: [], hush: 0, goal: null, solid: [],
+    player: { who, aimX: 0, aimZ: 3, x: 0, z: 0, a: 0, speed: 0, hp: 100, maxHp: 100, souls: SOULS, move: null, mt: 0, hit: 0, want: null, wantT: 0, cd: { dash: 0, slam: 0, ring: 0 }, most: { dash: 1, slam: 1, ring: 1 }, awake: 0, power: who === 'mage' ? 100 : 0, calmT: 0, counter: 0, boost: 1, lunge: null, flow: 0, slant: 0, way: 0, held: false, hurtT: 9, dead: false, deadT: 0 },
   }
   if (night === null) for (let i = 0; i < 22; i++) spawn(g)
   else startNight(g, night)
@@ -183,6 +216,7 @@ export function startNight(g, n) {
   Object.assign(g, { night: n, phase: 'fight', clock: N.time, due: [], hush: 0, spawnIn: 0.9, mobs: [], fires: [], orbs: [], ...CLEAR() })
   Object.assign(p, { x: 0, z: 8, a: Math.PI, hp: p.maxHp, speed: 0, move: null, want: null, prey: null, boost: 1, counter: 0, awake: 0, cd: { dash: 0, slam: 0, ring: 0 } })
   g.events.push({ type: 'night', n })
+  setGoal(g)
   for (let i = 0; i < N.want[0] * 0.6; i++) spawn(g, false)
 }
 
@@ -190,7 +224,7 @@ export function startNight(g, n) {
 const heat = (g) => (g.night === null ? g.t : NIGHTS[g.night].heat + (NIGHTS[g.night].time - g.clock) * 0.6)
 
 function scorch(g) {
-  for (const m of g.mobs) if (alive(m)) { m.state = 'die'; m.how = 'ash'; m.t = -g.random() * 0.7; m.tone = 0; m.fuse = 0; g.events.push({ type: 'burn', m }) }
+  for (const m of g.mobs) if (m.prop) { m.state = 'die'; m.gone = true } else if (alive(m)) { m.state = 'die'; m.how = 'ash'; m.t = -g.random() * 0.7; m.tone = 0; m.fuse = 0; g.events.push({ type: 'burn', m }) }
   g.orbs = []
 }
 
@@ -204,8 +238,10 @@ function stepNight(g, dt) {
     return
   }
   if (g.phase === 'fight') {
-    if ((g.clock -= dt) > 0) return
-    g.clock = 0; g.phase = 'last'
+    // The closing wave comes when the time is up and the night's own work is done; done early, it comes early.
+    g.clock = Math.max(0, g.clock - dt)
+    if (g.goal ? !g.goal.over || (g.hush = (g.hush || 2.5) - dt) > 0 : g.clock > 0) return
+    g.clock = 0; g.hush = 0; g.phase = 'last'
     for (const kind in N.end) for (let i = 0; i < N.end[kind]; i++) g.due.push(kind)
     g.events.push({ type: 'last', n: g.night })
     // A boss comes alone: the crowd burns away and the field goes quiet first.
@@ -242,7 +278,7 @@ export function spawn(g, big, kind = 'ghoul', by) {
   big = F.boss || kind === 'ghoul' && (big ?? g.random() < 0.07 + Math.min(0.07, heat(g) / 2500))
   for (let tries = 0; tries < 12; tries++) {
     // The boss climbs out up the screen, where nothing hides him.
-    const a = F.boss && tries < 6 ? -Math.PI / 2 + (g.random() - 0.5) * 1.4 : g.random() * TAU, r = by ? by.boss ? 4 : 1.8 : F.boss ? 7.5 : 7 + g.random() * 11, x = (by ?? p).x + Math.cos(a) * r, z = (by ?? p).z + Math.sin(a) * r
+    const a = F.boss && tries < 6 ? -Math.PI / 2 + (g.random() - 0.5) * 1.4 : g.random() * TAU, r = by ? by.boss ? 4 : by.m?.prop ? 2.9 : 1.8 : F.boss ? 7.5 : 7 + g.random() * 11, x = (by ?? p).x + Math.cos(a) * r, z = (by ?? p).z + Math.sin(a) * r
     if (Math.hypot(x, z) > ARENA - 1) continue
     const hp = F.hp * (F.boss ? BOSS.tough[p.who] : big ? 7 : 0.8 + g.random() * 0.5)
     const m = { id: g.nextId++, kind, x, z, a: Math.atan2(p.x - x, p.z - z), kx: 0, kz: 0, hp, max: hp, big, boss: F.boss, act: null, at: 0, hit: 0, last1: null, calls: 0, scale: F.boss ? F.size : big ? 1.75 : F.size * (0.9 + g.random() * 0.2), state: 'rise', t: 0, seed: g.random(), flash: 0, struck: false, bite: 0, y: 0, vy: 0, stun: 0, poise: 0, broken: 0, cuts: 0, shield: (F.shield ?? 0) * (F.boss ? BOSS.tough[p.who] : 1), still: 0, tone: 0, volt: 0, voltT: 0, how: null, bumps: 0, fuse: 0, gone: false }
@@ -260,9 +296,11 @@ function pushOut(g, o, size) {
     const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz), room = r + size
     if (d < room) { const k = room / Math.max(d, 1e-3); o.x = x + (dx || 1e-3) * k; o.z = z + dz * k }
   }
+  for (const [x, z, r] of g.solid) { const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz), room = r + size; if (d < room) { const k = room / Math.max(d, 1e-3); o.x = x + (dx || 1e-3) * k; o.z = z + dz * k } }
 }
 
 export const alive = (m) => m.state !== 'die'
+const foe = (m) => alive(m) && !m.prop
 const safe = (p) => { const s = p.move && MOVES[p.move].safe; return p.boost > 1 || Boolean(s && p.mt >= s[0] && p.mt <= s[1]) }
 
 // The swordsman's strokes feed the light he will let go later.
@@ -273,7 +311,7 @@ function power(g, n) {
 }
 
 const halt = (m, time) => {
-  if (m.boss) return // nothing but his own shield breaking stops him
+  if (m.boss || m.prop) return // nothing but his own shield breaking stops him
   if (m.kind === 'bloat' && m.state === 'attack') return // a lit fuse does not go out
   m.stun = Math.max(m.stun, time); if (m.state === 'attack') { m.state = 'run'; m.t = 0; m.bite = 0.35 }
 }
@@ -309,6 +347,7 @@ function wound(g, m, amount) {
     g.events.push({ type: 'ward', x: p.x, z: p.z, a, broken: !p.power })
     return
   }
+  if (p.who === 'drake' && p.awake > 0) amount *= DRAGON.hide
   p.hp -= amount; p.hurtT = 0
   if (g.streak >= STREAKS[0]) g.events.push({ type: 'lost', n: g.streak })
   g.streak = 0
@@ -326,6 +365,7 @@ function shed(g, m, big) {
 
 export function damage(g, m, amount, kx, kz, source) {
   if (!alive(m)) return
+  if (m.prop) return batter(g, m, amount, source)
   const soft = SOFT.has(source), push = Math.hypot(kx, kz)
   if (m.broken > 0) amount *= 1.5
   const blocked = blocks(m, kx, kz, push, source)
@@ -397,7 +437,7 @@ export function strike(g, x, z, a, reach, half, dmg, push, source) {
 // A spot the player points at, no farther than range. If it would catch nobody, the thickest group in range instead.
 function spot(g, p, range, wide) {
   const dx = p.aimX - p.x, dz = p.aimZ - p.z, k = Math.min(1, range / Math.max(0.01, Math.hypot(dx, dz))), at = [p.x + dx * k, p.z + dz * k]
-  const up = g.mobs.filter((m) => alive(m) && m.state !== 'rise'), caught = (x, z) => up.reduce((n, m) => n + (Math.hypot(m.x - x, m.z - z) < wide), 0)
+  const up = g.mobs.filter((m) => foe(m) && m.state !== 'rise'), caught = (x, z) => up.reduce((n, m) => n + (Math.hypot(m.x - x, m.z - z) < wide), 0)
   let most = caught(...at)
   if (!most) for (const m of up) { if (Math.hypot(m.x - p.x, m.z - p.z) > range) continue; const n = caught(m.x, m.z); if (n > most) { most = n; at[0] = m.x; at[1] = m.z } }
   return at
@@ -409,8 +449,8 @@ function target(g, p, reach, input) {
   const run = Math.hypot(input.x, input.z) > 0.1, to = input.aimed ? input.aim : run ? Math.atan2(input.x, input.z) : p.a, pull = input.aimed ? 2.6 : run ? 1.4 : 0.5
   let best = null, low = 1e9
   for (const m of g.mobs) {
-    if (!alive(m) || m.state === 'rise') continue
-    const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz), k = d + Math.abs(wrap(a - to)) * pull - (m === p.prey ? 0.7 : 0)
+    if (!alive(m) || m.state === 'rise' || m.kind === 'jar' || m.kind === 'kiln') continue
+    const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz), k = d + (m.prop ? 0.8 : 0) + Math.abs(wrap(a - to)) * pull - (m === p.prey ? 0.7 : 0)
     if (d < reach && k < low) { low = k; best = { m, d, a } }
   }
   p.prey = best?.m ?? null
@@ -446,7 +486,7 @@ function drag(g, x, z, reach, top, dt) {
   for (const m of living(g, x, z, reach)) {
     const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz)
     if (d < 0.45) continue
-    const k = Math.min(d * 7, m.boss ? 0 : top * (m.big ? 0.35 : m.kind === 'guard' ? 0.6 : 1)) / d * dt
+    const k = Math.min(d * 7, m.boss || m.prop ? 0 : top * (m.big ? 0.35 : m.kind === 'guard' ? 0.6 : 1)) / d * dt
     m.x += dx * k; m.z += dz * k
     if (!m.boss && m.state === 'attack' && m.kind !== 'bloat') { m.state = 'run'; m.t = 0; m.bite = 0.3 } // nobody strikes while the ground slides
   }
@@ -489,6 +529,8 @@ function slice(g, p) {
 }
 
 const lerp = (a, b, k) => a + (b - a) * k
+// Fire along the way he came.
+function ember(g, x, z, x1, z1) { const n = Math.max(1, Math.round(Math.hypot(x1 - x, z1 - z) / 1.2)); for (let i = 0; i <= n; i++) g.fires.push({ x: lerp(x, x1, i / n), z: lerp(z, z1, i / n), t: -0.02 * i, tick: 0, seed: g.random() }) }
 // A stroke of the ink blade; his shadow will do the same from where he stood.
 function trace(g, p) {
   const night = p.awake > 0, S = night ? SHADOW.night : SHADOW, [, reach, half, dmg] = MOVES[p.move].hits[0]
@@ -536,6 +578,47 @@ const CAST = {
     if (p.great) sleep(g, p)
   },
   edge1: trace, edge2: trace, edge3: trace,
+  fang3(g, p) { g.fangs.push({ x: p.x + Math.sin(p.a), z: p.z + Math.cos(p.a), a: p.a, far: 0, hit: new Set() }) },
+  soar(g, p) { if (p.boost > 1) ember(g, p.from[0], p.from[1], p.x, p.z) },
+  dive(g, p) { for (let i = 0; i < 4; i++) { const a = p.a + i * TAU / 4; g.fires.push({ x: p.x + Math.sin(a) * 1.6, z: p.z + Math.cos(a) * 1.6, t: -0.05 * i, tick: 0, seed: g.random() }) } },
+  swords(g, p) { g.swords = { t: 0, a: p.a, x: p.x, z: p.z, hit: new Map() } },
+  // Every sword takes somebody ahead of him, nearest first; what is left over doubles up.
+  volley(g, p) {
+    const V = SWORDS.volley, all = front(g, p, V.range, V.half, SWORDS.count), S = g.swords
+    if (!S) return
+    g.swords = null
+    for (let i = 0; i < SWORDS.count; i++) {
+      const q = S.a + i * TAU / SWORDS.count, m = all[i % Math.max(1, all.length)], x = p.x + Math.sin(q) * SWORDS.radius, z = p.z + Math.cos(q) * SWORDS.radius, a = m ? Math.atan2(m.x - x, m.z - z) : p.a + (i - 3.5) * 0.09
+      g.flights.push({ x, z, a, m, far: 0, wait: i * V.gap, hit: new Set(), seed: g.random() })
+    }
+    g.events.push({ type: 'volley', x: p.x, z: p.z, a: p.a, n: all.length })
+  },
+  breath(g, p) {
+    const great = p.power >= 100, B = great ? { ...BREATH, ...BREATH.great } : BREATH
+    g.breath = { t: 0, tick: 0, drop: 0.25, great, hold: B.hold, reach: B.reach, half: B.half, damage: B.damage, x: p.x, z: p.z, a: p.a, k: 0 }
+    if (great) {
+      const [r, dmg, time] = BREATH.roar
+      p.power = 0
+      for (const m of living(g, p.x, p.z, r)) { const d = Math.hypot(m.x - p.x, m.z - p.z) || 1; damage(g, m, dmg, (m.x - p.x) / d * 9, (m.z - p.z) / d * 9, 'roar'); if (alive(m)) halt(m, time) }
+      g.events.push({ type: 'roar', x: p.x, z: p.z, r })
+    }
+    g.events.push({ type: 'breath', x: p.x, z: p.z, a: p.a, great })
+  },
+  ascend(g, p) { wake(g, p); g.swords = null; p.power = 100; p.cd.ring = p.cd.slam = p.cd.dash = 0 },
+  gale(g, p) {
+    const n = strike(g, p.x, p.z, 0, GALE.radius, Math.PI, GALE.damage, GALE.push, 'gale')
+    for (const m of living(g, p.x, p.z, GALE.radius)) if (!m.big && !m.boss && !m.prop) m.vy = 7 + g.random() * 3
+    g.events.push({ type: 'gale', x: p.x, z: p.z, r: GALE.radius, n })
+  },
+  comet(g, p) {
+    const [r, dmg] = COMET.core
+    g.comet = { x: p.x, z: p.z, r: 0, hit: new Set() }
+    strike(g, p.x, p.z, 0, r, Math.PI, dmg, 14, 'comet')
+    for (const o of g.orbs) o.t = ORB.life
+    for (let i = 0; i < 14; i++) { const a = g.random() * TAU, q = Math.sqrt(g.random()) * 7; g.fires.push({ x: p.x + Math.sin(a) * q, z: p.z + Math.cos(a) * q, t: -g.random() * 0.3, tick: 0, seed: g.random(), life: 5 }) }
+    g.events.push({ type: 'comet', x: p.x, z: p.z, r })
+    sleep(g, p)
+  },
   fade(g, p) {
     const [x, z] = p.from, n = near(g, x, z, p.x, p.z, FADE.width)
     for (const m of n) mark(g, m, FADE.wait, FADE.damage, 'late', 2)
@@ -581,6 +664,8 @@ function begin(g, slot, name, aim, input) {
     if (p.who === 'knight') for (const m of living(g, p.x, p.z, 5.5)) { cutAt(g, m.x, m.z, CUT.damage * 1.4, 'cut', 1.4); if (alive(m)) halt(m, 1) }
     // He is no longer there: what they strike is a shadow, and it bursts among them. His next stroke is the great one.
     else if (p.who === 'shade') { p.counter = 1.6; g.decoy = { x: p.x, z: p.z, a: p.a, t: 0 }; for (const m of living(g, p.x, p.z, DECOY.reach)) halt(m, 0.9) }
+    // His blood boils: he leaves fire where he stood, and comes down twice as hard.
+    else if (p.who === 'drake') { power(g, 45); p.boost = 2 }
     // For her the moment itself stands still, and nothing touches her again.
     else { p.power = 100; for (const m of living(g, p.x, p.z, 6.5)) if (m.boss) m.still = 0.8; else halt(m, 1.6) }
     p.free = true
@@ -589,9 +674,11 @@ function begin(g, slot, name, aim, input) {
     if (p.counter > 0 && p.who === 'shade') { name = 'edge3'; p.boost = 2; p.counter = 0 }
     // Turn to whoever is worth hitting and step in, so blows connect.
     const t = p.who === 'knight' ? pointed(g, p, CUT.range, input) : p.who === 'mage' ? { a: input.aim } : target(g, p, p.boost > 1 ? 10.5 : 7.5, input)
+    if (t.m && p.who === 'drake') p.lunge = p.awake > 0 ? Math.max(0.1, Math.min(4.2, t.d - 3.4)) : Math.max(0.1, Math.min(name === 'fang3' ? 5 : 3.2, t.d - 2.3))
     if (t.m && p.who === 'shade') p.lunge = Math.max(0.1, Math.min(p.boost > 1 ? 6 : 3.2, t.d - 2.4))
     aim = t.a
   } else if (name === 'blink') p.lunge = Math.hypot(input.x, input.z) > 0.1 ? 7 : Math.min(9, input.far ?? 7)
+  else if (slot === 'dive') { const t = target(g, p, 9, input); aim = t.a; if (t.m) p.lunge = Math.max(0.1, Math.min(6, t.d - 0.8)) }
   else if (['world', 'purple'].includes(name)) { const t = target(g, p, 16, input); if (!input.aimed) aim = t.a }
   if (name === 'purple') {
     // Asked for by name it takes the whole domain with it, and whichever of the two is missing appears by itself.
@@ -601,10 +688,11 @@ function begin(g, slot, name, aim, input) {
   }
   // The light starts from what his strokes have already put into the blade.
   if (name === 'ray') g.ray = { k: p.power / 100, full: false }
-  const place = { summon: [GIANT.range, 4], inferno: [SHRINE.radius, FLARE.great.blast[0]], flare: [FLARE.range, FLARE.blast[0]], red: [REDS.range, REDS.radius], lapis: [PAIR.range, PAIR.pull], ruby: [PAIR.range, PAIR.pulse[0]], thorns: [THORNS.range, THORNS.radius], rain: [RAIN.range, RAIN.radius], pillar: [PILLAR.range, PILLAR.radius] }[name]
+  const place = { summon: [GIANT.range, 4], inferno: [SHRINE.radius, FLARE.great.blast[0]], flare: [FLARE.range, FLARE.blast[0]], red: [REDS.range, REDS.radius], lapis: [PAIR.range, PAIR.pull], ruby: [PAIR.range, PAIR.pulse[0]], thorns: [THORNS.range, THORNS.radius], rain: [RAIN.range, RAIN.radius], pillar: [PILLAR.range, PILLAR.radius], blaze: [13, 4], comet: [COMET.range, COMET.core[0]] }[name]
   if (place) {
     p.spot = spot(g, p, ...place)
     aim = Math.atan2(p.spot[0] - p.x, p.spot[1] - p.z)
+    if (name === 'comet') p.lunge = Math.hypot(p.spot[0] - p.x, p.spot[1] - p.z)
   }
   p.move = name; p.mt = 0; p.hit = 0; p.want = null
   p.a = aim; p.from = [p.x, p.z]
@@ -634,11 +722,15 @@ function stepPlayer(g, dt, input) {
   const now = p.move && MOVES[p.move]
   const free = !now || p.mt >= now.next
   if (p.want && ready(p, p.want) && (free || (p.want === 'dash' && !now.lock))) {
-    const n = p.want, name = n === 'ult' ? (p.awake > 0 ? kit.ult : kit.awake) : (p.awake > 0 && kit.inside?.[n]) || kit[n]
+    const n = p.want, name = n === 'ult' ? (p.awake > 0 ? kit.ult : kit.awake) : (p.awake > 0 && kit.inside?.[n]) || (n === 'ring' && g.swords ? 'volley' : kit[n])
     begin(g, n, name, n === 'dash' && run ? dir : input.aim, input)
   } else if (g.lapis && g.ruby && free && p.move !== 'purple') begin(g, 'pair', 'purple', input.aim, input)
-  else if (input.attack && free) begin(g, 'attack', now?.then ?? kit.attack, input.aim, input)
+  // A fresh press in the air turns the flight into a dive.
+  else if (p.move === 'soar' && input.attack && !p.held && p.mt > 0.08 && p.mt < 0.34) begin(g, 'dive', 'dive', input.aim, input)
+  else if (input.attack && free) { const first = (p.awake > 0 && kit.inside?.attack) || kit.attack, next = now?.then; begin(g, 'attack', next && next.slice(0, 3) === first.slice(0, 3) ? next : first, input.aim, input) }
   else if (free && run && now) { p.move = null; p.boost = 1 }
+
+  p.held = Boolean(input.attack)
 
   if (p.move) {
     const m = MOVES[p.move], from = p.mt
@@ -655,6 +747,15 @@ function stepPlayer(g, dt, input) {
         if (input.held && !p.want) p.mt = Math.min(p.mt, m.keep)
       }
     }
+    const B = g.breath
+    if (B) {
+      if (p.move !== 'breath') g.breath = null
+      else {
+        p.a += wrap(input.aim - p.a) * (1 - Math.exp(-dt * 5))
+        if (B.t < BREATH.least || (input.held && !p.want && B.t < B.hold)) p.mt = Math.min(p.mt, m.keep)
+        else g.breath = null
+      }
+    }
     p.speed = 0
     if (m.walk && run) { p.speed = 5.9 * m.walk * Math.min(1, len) * (p.awake > 0 ? 1.15 : 1); p.way = dir; p.x += Math.sin(dir) * p.speed * dt; p.z += Math.cos(dir) * p.speed * dt }
     if (m.glint && from < m.glint && p.mt >= m.glint) g.events.push({ type: 'glint', name: p.move })
@@ -668,12 +769,13 @@ function stepPlayer(g, dt, input) {
       if (p.awake > 0 && p.move.startsWith('edge')) reach *= SHADOW.night.reach
       const n = reach ? strike(g, p.x, p.z, p.a, reach, half, dmg, push, p.move) : 0
       if (n && p.who === 'shade') power(g, Math.min(14, 3 + n * 1.5))
+      if (n && p.who === 'drake') power(g, Math.min(11, 2 + n))
       CAST[p.move]?.(g, p)
       g.events.push({ type: 'swing', name: p.move, part: p.hit, last: p.hit === m.hits.length, x: p.x, z: p.z, a: p.a, n, spot: p.spot, boost: p.boost, reach })
     }
     if (p.mt >= m.t) { p.move = null; p.boost = 1 }
   } else if (run) {
-    p.speed = 5.9 * Math.min(1, len) * (p.awake > 0 ? 1.15 : 1)
+    p.speed = 5.9 * Math.min(1, len) * (p.awake > 0 ? p.who === 'drake' ? DRAGON.speed : 1.15 : 1)
     p.x += Math.sin(dir) * p.speed * dt; p.z += Math.cos(dir) * p.speed * dt
     p.a += wrap(dir - p.a) * (1 - Math.exp(-dt * 16))
   } else p.speed = 0
@@ -689,10 +791,11 @@ function stepMobs(g, dt) {
   let swinging = 0, heavy = 0, casting = 0
   // Counted afresh every step, so a turn can never get lost with a dead owner.
   for (const m of g.mobs) if (m.state === 'attack') { if (m.kind === 'shaman') casting++; else if (m.kind !== 'bloat') { swinging++; heavy += m.big } }
-  const open = turns(heat(g))
+  const open = turns(heat(g)), body = p.who === 'drake' && p.awake > 0 ? DRAGON.body : 0
   for (const m of g.mobs) {
     m.t += dt
     m.flash = Math.max(0, m.flash - dt * 6)
+    if (m.prop) { if (m.fuse && m.t > m.fuse) explode(g, m, false); continue }
     const air = m.y > 0 || m.vy > 0, drag = Math.exp(-dt * (air ? 1.6 : 6))
     m.x += m.kx * dt; m.z += m.kz * dt
     m.kx *= drag; m.kz *= drag
@@ -718,7 +821,7 @@ function stepMobs(g, dt) {
     if (m.state === 'rise') { if (m.t > (m.boss ? BOSS.rise : MOB.rise)) { m.state = 'run'; m.t = m.seed } continue }
     if (m.stun > 0 || air) { pushOut(g, m, 0.3 * m.scale); continue }
     if (m.boss) { stepBoss(g, m, dt); continue }
-    const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz), F = FOES[m.kind], reach = F.reach * (m.big ? 1.5 : 1), slow = m.big ? HEAVY : 1
+    const dx = p.x - m.x, dz = p.z - m.z, d = Math.max(0.05, Math.hypot(dx, dz) - body), F = FOES[m.kind], reach = F.reach * (m.big ? 1.5 : 1), slow = m.big ? HEAVY : 1
     // The nearer to her, the longer the way.
     const near = p.who === 'mage' && p.power > 0 && !p.dead ? LIMIT.slow + (1 - LIMIT.slow) * Math.max(0, Math.min(1, (d - 1.2) / (LIMIT.reach - 1.2))) : 1
     if (near < 1 && m.state === 'attack' && m.kind !== 'bloat') m.t -= dt * (1 - near) * 0.6
@@ -853,7 +956,7 @@ function stepBeast(g, b, dt) {
   }
   if (b.left <= 0 || p.dead) { b.act = 'out'; b.at = 0; g.events.push({ type: 'leave', x: b.x, z: b.z }); return }
   // The thickest knot he can see; the general before anybody else.
-  const seen = living(g, b.x, b.z, GIANT.sight).filter((m) => Math.hypot(m.x - p.x, m.z - p.z) < GIANT.sight)
+  const seen = living(g, b.x, b.z, GIANT.sight).filter((m) => !m.prop && Math.hypot(m.x - p.x, m.z - p.z) < GIANT.sight)
   if ((b.look = (b.look ?? 0) - dt) <= 0 || !b.prey || !alive(b.prey) || !seen.includes(b.prey)) {
     b.look = 0.5
     let most = -1e9
@@ -1020,6 +1123,58 @@ function stepSkills(g, dt) {
     for (const m of g.mobs) if (alive(m) && m.state !== 'rise' && !O.hit.has(m)) { const dx = m.x - O.x, dz = m.z - O.z, l = Math.hypot(dx, dz) || 1; if (l < O.r) { O.hit.add(m); damage(g, m, ZERO.damage, dx / l * 10, dz / l * 10, 'zero') } }
     if (O.r > ARENA * 2 + 2) g.zero = null
   }
+  for (const w of g.fangs) {
+    const go = Math.min(FANG.speed * dt, FANG.range - w.far), x = w.x + Math.sin(w.a) * go, z = w.z + Math.cos(w.a) * go
+    for (const m of near(g, w.x, w.z, x, z, lerp(...FANG.width, w.far / FANG.range))) if (!w.hit.has(m)) { w.hit.add(m); damage(g, m, FANG.damage, Math.sin(w.a) * 9, Math.cos(w.a) * 9, 'fang') }
+    w.x = x; w.z = z; w.far += Math.max(go, 1e-3)
+  }
+  if (g.fangs.length) g.fangs = g.fangs.filter((w) => w.far < FANG.range - 0.01)
+  const E = g.swords
+  if (E) {
+    E.t += dt; E.a += SWORDS.turn * dt; E.x = p.x; E.z = p.z
+    for (const m of living(g, p.x, p.z, SWORDS.radius + SWORDS.width + 0.6)) {
+      if (Math.hypot(m.x - p.x, m.z - p.z) < SWORDS.radius - SWORDS.width - 0.6 || (E.hit.get(m) ?? -9) > E.t - SWORDS.every) continue
+      const q = wrap((Math.atan2(m.x - p.x, m.z - p.z) - E.a) * SWORDS.count) / SWORDS.count
+      if (Math.abs(q) * SWORDS.radius > SWORDS.width) continue
+      E.hit.set(m, E.t); damage(g, m, SWORDS.damage, 0, 0, 'orbit'); if (!m.prop) power(g, 0.5)
+    }
+    for (const o of g.orbs) if (Math.abs(Math.hypot(o.x - p.x, o.z - p.z) - SWORDS.radius) < 0.6) { o.t = ORB.life; g.events.push({ type: 'pop', x: o.x, z: o.z, cut: true }) }
+    if (E.t > SWORDS.life || p.dead) { g.swords = null; p.cd.ring = p.most.ring = SWORDS.rest; g.events.push({ type: 'sheathe', x: p.x, z: p.z, a: E.a }) }
+  }
+  for (const f of g.flights) {
+    if ((f.wait -= dt) > 0) continue
+    const V = SWORDS.volley, go = V.speed * dt
+    if (f.m && alive(f.m) && !f.hit.has(f.m)) f.a += wrap(Math.atan2(f.m.x - f.x, f.m.z - f.z) - f.a) * (1 - Math.exp(-dt * 16))
+    const x = f.x + Math.sin(f.a) * go, z = f.z + Math.cos(f.a) * go
+    for (const m of near(g, f.x, f.z, x, z, V.wide)) if (!f.hit.has(m)) { f.hit.add(m); damage(g, m, V.damage, Math.sin(f.a) * 6, Math.cos(f.a) * 6, 'swords'); g.events.push({ type: 'pierce', x: m.x, z: m.z, a: f.a }) }
+    f.x = x; f.z = z; f.far += go
+  }
+  if (g.flights.length) g.flights = g.flights.filter((f) => f.far < SWORDS.volley.range)
+  const Y = g.breath
+  if (Y) {
+    Y.t += dt; Y.tick -= dt; Y.k = Math.min(1, Y.t / 0.2); Y.x = p.x; Y.z = p.z; Y.a = p.a
+    const reach = Y.reach * (0.35 + 0.65 * Y.k), s = Math.sin(p.a), c = Math.cos(p.a)
+    while (Y.tick <= 0) { Y.tick += BREATH.every; strike(g, p.x, p.z, p.a, reach, Y.half, Y.damage, 0.45, 'breath') }
+    if ((Y.drop -= dt) <= 0) { Y.drop = 0.16; const d = reach * (0.35 + 0.6 * g.random()), w = (g.random() - 0.5) * Y.half * 1.5; g.fires.push({ x: p.x + Math.sin(p.a + w) * d, z: p.z + Math.cos(p.a + w) * d, t: 0, tick: 0.2, seed: g.random() }) }
+  }
+  if (p.who === 'drake' && p.awake > 0 && !(p.move === 'blaze' && p.mt > 0.2 && p.mt < 1.5)) for (const m of living(g, p.x, p.z, DRAGON.body + 0.6)) if (!m.boss && !m.prop) { const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz) || 1; m.x += dx / d * 7 * dt; m.z += dz / d * 7 * dt }
+  if (p.move === 'swoop' && p.mt > 0.1 && p.mt < 0.56) {
+    if (p.mt - dt <= 0.1) p.swept = new Set()
+    for (const m of living(g, p.x, p.z, SWOOP.width)) if (!p.swept?.has(m)) { (p.swept ??= new Set()).add(m); const u = Math.sign(Math.cos(p.a) * (m.x - p.x) - Math.sin(p.a) * (m.z - p.z)) || 1; damage(g, m, SWOOP.damage, Math.cos(p.a) * u * 13 + Math.sin(p.a) * 5, -Math.sin(p.a) * u * 13 + Math.cos(p.a) * 5, 'swoop') }
+  }
+  if (p.move === 'blaze' && p.mt > BLAZE.from && p.mt < BLAZE.till) {
+    const x = p.x + Math.sin(p.a) * BLAZE.ahead, z = p.z + Math.cos(p.a) * BLAZE.ahead
+    if (p.mt - dt <= BLAZE.from) p.burn = [0, x, z, 0]
+    const B = p.burn ??= [0, x, z, 0]
+    if ((B[0] -= dt) <= 0) { B[0] += BLAZE.every; strike(g, x, z, 0, BLAZE.radius, Math.PI, BLAZE.damage, 3, 'blaze') }
+    if (!B[3] || Math.hypot(x - B[1], z - B[2]) > 0.95) { B[1] = x; B[2] = z; B[3]++; for (const w of [-0.9, 0.9]) g.fires.push({ x: x + Math.cos(p.a) * w, z: z - Math.sin(p.a) * w, t: -0.1 * g.random(), tick: 0, seed: g.random(), life: 4.6 }) }
+  }
+  const K = g.comet
+  if (K) {
+    K.r += COMET.speed * dt
+    for (const m of g.mobs) if (alive(m) && m.state !== 'rise' && !K.hit.has(m)) { const dx = m.x - K.x, dz = m.z - K.z, l = Math.hypot(dx, dz) || 1; if (l < K.r) { K.hit.add(m); damage(g, m, COMET.damage, dx / l * 13, dz / l * 13, 'comet') } }
+    if (K.r > ARENA * 2 + 2) g.comet = null
+  }
   for (const o of g.orbs) {
     if (g.void && Math.hypot(o.x - g.void.x, o.z - g.void.z) < VOID.radius) continue
     o.t += dt; o.x += Math.sin(o.a) * ORB.speed * dt; o.z += Math.cos(o.a) * ORB.speed * dt
@@ -1042,13 +1197,13 @@ export function step(g, dt, input) {
   stepPlayer(g, dt, input)
   stepMobs(g, dt)
   stepSkills(g, dt)
-  if (g.night !== null) stepNight(g, dt)
+  if (g.night !== null) { stepGoals(g, dt); stepNight(g, dt) }
   const N = NIGHTS[g.night]
   if (N && g.phase !== 'fight') return
   const want = N ? N.want[0] + (N.want[1] - N.want[0]) * (1 - g.clock / N.time) : Math.min(MAX_MOBS - 10, 34 + g.t * 1.1)
   g.spawnIn -= dt
   if (g.spawnIn <= 0 && !g.player.dead) {
-    const living = g.mobs.filter(alive).length
+    const living = g.mobs.filter(foe).length
     for (let i = 0; i < 6 && living + i < want && g.mobs.length < MAX_MOBS; i++) { const kind = pick(g); spawn(g, undefined, kind) }
     g.spawnIn = living < want * 0.4 ? 0.35 : 0.9
   }

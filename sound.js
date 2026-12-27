@@ -98,6 +98,29 @@ const PLAY = {
   // Everything goes quiet, one string is drawn tighter and tighter, and then only the low note is left.
   silence: () => { hiss({ time: 1.7, from: 5200, to: 90, q: 1.2, gain: 0.45, rise: 0.1 }); tone({ time: 1.75, from: 110, to: 494, gain: 0.13, type: 'triangle', rise: 1.6 }) },
   zero: () => { tone({ time: 2.8, from: 96, to: 20, gain: 1 }); hiss({ time: 0.12, from: 11000, to: 1800, q: 0.4, gain: 0.9, rise: 0.001 }); hiss({ at: 0.05, time: 2.4, from: 2600, to: 60, q: 0.5, gain: 0.95, type: 'lowpass', rise: 0.05 }); for (const [f, v] of [[147, 0.13], [220, 0.1], [311, 0.07]]) tone({ at: 0.2, time: 3.2, from: f, to: f * 0.97, gain: v, type: 'triangle', rise: 0.3 }) },
+  // The dragon-man: heavy bright steel, leather wings, a throat full of fire.
+  fang: (e) => { const n = Number(e.name[4]), k = 1.2 - 0.14 * n; hiss({ time: 0.12 + 0.05 * n, from: 6400 * k, to: 700 * k, q: 0.9, gain: 0.8, rise: 0.01 }); for (const f of [1180, 1770]) tone({ time: 0.3, from: f * k, to: f * k * 0.97, gain: 0.05, type: 'triangle' }); if (n === 3) { tone({ time: 0.45, from: 170, to: 46, gain: 0.7 }); hiss({ at: 0.05, time: 0.5, from: 1200, to: 3600, q: 1.4, gain: 0.45, rise: 0.1 }) } },
+  flap: () => { hiss({ time: 0.26, from: 1300, to: 170, q: 0.8, gain: 0.8, rise: 0.03 }); tone({ time: 0.2, from: 120, to: 48, gain: 0.45 }) },
+  drawn: () => { for (let i = 0; i < 8; i++) { tone({ at: i * 0.035, time: 0.7, from: 1320 * 1.06 ** i, gain: 0.05, type: 'triangle' }); hiss({ at: i * 0.035, time: 0.1, from: 7600, to: 4000, q: 4, gain: 0.2, rise: 0.002 }) } },
+  volley: () => { for (let i = 0; i < 8; i++) hiss({ at: i * 0.045, time: 0.16, from: 8200, to: 1300, q: 1.5, gain: 0.5, rise: 0.002 }); tone({ time: 0.3, from: 220, to: 90, gain: 0.4 }) },
+  pierce: () => { hiss({ time: 0.09, from: 9000, to: 1800, q: 1.2, gain: 0.5, rise: 0.001 }); tone({ time: 0.16, from: 240, to: 70, gain: 0.35 }) },
+  breath: (e) => { hiss({ time: 0.3, from: 200, to: 1800, q: 0.7, gain: 0.8, rise: 0.08 }); tone({ time: 0.5, from: e.great ? 70 : 92, to: 60, gain: 0.4, type: 'sawtooth', rise: 0.05 }) },
+  burning: () => { hiss({ time: 0.4, from: 900, to: 620, q: 0.5, gain: 0.55, rise: 0.12 }); hiss({ time: 0.36, from: 2900, to: 1700, q: 0.9, gain: 0.22, rise: 0.1 }); tone({ time: 0.38, from: 66, to: 58, gain: 0.25, type: 'sawtooth', rise: 0.1 }) },
+  roar: () => { for (const [f, v] of [[92, 0.42], [117, 0.26], [186, 0.17]]) { tone({ time: 0.5, from: f * 0.8, to: f * 1.5, gain: v, type: 'sawtooth', rise: 0.16 }); tone({ at: 0.36, time: 1.3, from: f * 1.5, to: f * 0.62, gain: v, type: 'sawtooth', rise: 0.06 }) } hiss({ time: 1.6, from: 600, to: 260, q: 1.6, gain: 0.7, rise: 0.22 }); hiss({ at: 0.1, time: 1.2, from: 2400, to: 900, q: 1, gain: 0.3, rise: 0.2 }) },
+  rend: () => { for (let i = 0; i < 3; i++) hiss({ at: i * 0.022, time: 0.15, from: 4600 - 800 * i, to: 380, q: 0.9, gain: 0.6, rise: 0.004 }); tone({ time: 0.22, from: 150, to: 44, gain: 0.7 }) },
+  gale: () => { hiss({ time: 0.75, from: 260, to: 1900, q: 0.7, gain: 0.95, rise: 0.05 }); tone({ time: 0.6, from: 130, to: 30, gain: 0.9 }); hiss({ at: 0.2, time: 1, from: 1500, to: 220, q: 0.8, gain: 0.45, rise: 0.1 }) },
+  soaring: () => { PLAY.flap(); PLAY.roar(); hiss({ at: 1.1, time: 0.62, from: 380, to: 5200, q: 1.6, gain: 0.7, rise: 0.55 }); tone({ at: 1.1, time: 0.6, from: 700, to: 150, gain: 0.25, type: 'sawtooth', rise: 0.4 }) },
+  comet: () => { PLAY.quake(); PLAY.zero(); hiss({ at: 0.05, time: 2.6, from: 2400, to: 200, q: 0.5, gain: 0.8, rise: 0.05 }) },
+  // What stands on the field.
+  goal: (e) => { if (e.kind === 'altar' || e.kind === 'kiln') PLAY.quake(); for (const [i, f] of [294, 440].entries()) tone({ at: 0.1 + i * 0.16, time: 1.4, from: f, gain: 0.12, type: 'triangle', rise: 0.01 }) },
+  reached: () => { for (const [i, f] of [440, 587, 740, 880].entries()) tone({ at: i * 0.08, time: 1.3, from: f, gain: 0.11, type: 'triangle', rise: 0.01 }) },
+  kindling: () => { hiss({ time: 0.6, from: 700, to: 2600, q: 0.8, gain: 0.35, rise: 0.25 }) },
+  brazier: () => { PLAY.boom(); tone({ time: 2.4, from: 147, to: 145, gain: 0.35, type: 'triangle' }) },
+  moonburst: () => { PLAY.boom(); for (const f of [523, 784, 1046]) tone({ time: 1.6, from: f, gain: 0.09, type: 'triangle', rise: 0.02 }) },
+  calling: () => { for (const f of [73, 77.8, 110]) tone({ time: 1.1, from: f, to: f * 1.12, gain: 0.13, type: 'sawtooth', rise: 0.5 }) },
+  batter: (e) => { tone({ time: 0.16, from: 190, to: 70, gain: 0.5 }); hiss({ time: 0.1, from: 2400, to: 500, q: 0.8, gain: 0.5, type: 'lowpass', rise: 0.001 }); if (e.kind === 'kiln') PLAY.quake() },
+  clang: () => { for (const [f, v] of [[620, 0.14], [930, 0.09], [1490, 0.06]]) tone({ time: 0.6, from: f, gain: v, type: 'triangle' }) },
+  crumble: () => { PLAY.quake(); PLAY.boom(); for (let i = 0; i < 9; i++) hiss({ at: 0.1 + Math.random() * 0.7, time: 0.12, from: 1500 + Math.random() * 1400, to: 300, q: 1, gain: 0.35, rise: 0.002 }) },
   // Kills climb a five-note scale while the streak lasts.
   kill: (e) => { const f = 330 * 2 ** ([0, 3, 5, 7, 10][e.streak % 5] / 12 + Math.min(2, Math.floor(e.streak / 5) % 3)); tone({ time: 0.22, from: f, gain: 0.07, type: 'triangle' }); hiss({ time: 0.16, from: 900, to: 160, q: 0.6, gain: e.m.big ? 0.7 : 0.3, type: 'lowpass', rise: 0.002 }); if (e.m.big) tone({ time: 0.5, from: 95, to: 30, gain: 0.7 }) },
   split: () => { hiss({ time: 0.16, from: 7500, to: 1400, q: 1.4, gain: 0.935, rise: 0.002 }); tone({ time: 0.25, from: 1900, to: 1500, gain: 0.085, type: 'triangle' }) },
@@ -163,7 +186,7 @@ export function march(level, duel = false) {
     if (i % 4 === 0 && bar % 4 < 2 && (bar % 2 === 0 || i > 4)) pluck(at + (i === 12 ? STEP : 0), duel ? 0.07 : 0.1, TUNES[(bar >> 2) % TUNES.length][i / 4] + (bar % 2 ? 1 : 0))
   }
 }
-const GAP = { slice: 0.045, heap: 0.055, shed: 0.12, howl: 2, pounce: 0.12, orb: 0.1, pop: 0.06, block: 0.07, boom: 0.12, hit: 0.045, tick: 0.05, growl: 0.5, hurt: 0.12, kill: 0.05, split: 0.09, ward: 0.09, repel: 0.08, burst: 0.06, hum: 0.34, break: 0.25, echo: 0.06, late: 0.05, drop: 0.045, gather: 0.24, glint: 0.1, thud: 0.09, heart: 0.9 }
+const GAP = { slice: 0.045, heap: 0.055, shed: 0.12, howl: 2, pounce: 0.12, orb: 0.1, pop: 0.06, block: 0.07, boom: 0.12, hit: 0.045, tick: 0.05, growl: 0.5, hurt: 0.12, kill: 0.05, split: 0.09, ward: 0.09, repel: 0.08, burst: 0.06, hum: 0.34, break: 0.25, echo: 0.06, late: 0.05, drop: 0.045, gather: 0.24, glint: 0.1, burning: 0.26, pierce: 0.05, batter: 0.09, clang: 0.12, roar: 0.4, thud: 0.09, heart: 0.9 }
 export function cue(name, e) {
   if (!ctx || !sound.on) return
   if (ctx.currentTime - (last[name] ?? -9) < (GAP[name] ?? 0.03)) return
@@ -171,8 +194,8 @@ export function cue(name, e) {
   PLAY[name](e)
 }
 // Which sound a move starts with, and which one its blow makes.
-const START = { dash: 'dash', summon: 'rite', net: 'dash', flare: 'kindle', inferno: 'kindle', shrine: 'rite', world: 'ult', blink: 'blink', blue: 'blue', red: 'dash', void: 'hush', purple: 'charge', fade: 'sink', thorns: 'dash', nightfall: 'hush', pillar: 'dash', zero: 'silence' }
-const LANDS = { flare: 'loose', inferno: 'loose', shrine: 'risen', world: 'edge', red: 'snap', sweep: 'sweep', void: 'voided', lapis: 'blue', ruby: 'snap', purple: 'purple', nightfall: 'nightfall', edge1: 'ink', edge2: 'ink', edge3: 'ink' }
+const START = { dash: 'dash', summon: 'rite', net: 'dash', flare: 'kindle', inferno: 'kindle', shrine: 'rite', world: 'ult', blink: 'blink', blue: 'blue', red: 'dash', void: 'hush', purple: 'charge', fade: 'sink', thorns: 'dash', nightfall: 'hush', pillar: 'dash', zero: 'silence', soar: 'flap', dive: 'flap', swords: 'drawn', ascend: 'rite', swoop: 'flap', gale: 'flap', blaze: 'flap', comet: 'soaring', maw3: 'flap' }
+const LANDS = { flare: 'loose', inferno: 'loose', shrine: 'risen', world: 'edge', red: 'snap', sweep: 'sweep', void: 'voided', lapis: 'blue', ruby: 'snap', purple: 'purple', nightfall: 'nightfall', edge1: 'ink', edge2: 'ink', edge3: 'ink', fang1: 'fang', fang2: 'fang', fang3: 'fang', dive: 'slam', ascend: 'roar', maw1: 'rend', maw2: 'rend', maw3: 'slam' }
 export function hear(e) {
   if (e.type === 'move') START[e.name] && cue(START[e.name])
   else if (e.type === 'swing') LANDS[e.name] && cue(LANDS[e.name], e)

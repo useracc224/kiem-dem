@@ -1,6 +1,6 @@
 # Kiếm Đêm
 
-Game chặt chém 3D chơi ngay trên trình duyệt, máy tính và điện thoại. Giữ khu rừng qua năm đêm yêu ma, chọn một trong ba người: Quỷ Xương, Pháp sư trăng, Dạ Ảnh.
+Game chặt chém 3D chơi ngay trên trình duyệt, máy tính và điện thoại. Giữ khu rừng qua năm đêm yêu ma, chọn một trong bốn người: Quỷ Xương, Pháp sư trăng, Dạ Ảnh, Long Nhân. Mỗi đêm một việc phải làm: thắp đỉnh đồng, phá bàn thờ, cho nổ cửa lò, hạ tướng, đứng trong ánh trăng.
 
 - Máy tính: WASD chạy, giữ chuột trái đánh, phím cách né, Q E R ra chiêu. Mọi đòn tự nhắm quái trước mặt.
 - Điện thoại: ngón trái chạy, ngón phải bấm nút.
